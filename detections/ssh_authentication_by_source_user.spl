@@ -1,0 +1,4 @@
+index=soc_linux source=ssh-journal-live sourcetype="linux:ssh:journal" ("Accepted password" OR "Accepted publickey" OR "Failed password")
+| rex "(?<action>Accepted|Failed) (?<method>\S+) for (?:invalid user )?(?<user>\S+) from (?<src_ip>\S+) port (?<src_port>\d+)"
+| stats count by src_ip user action
+| sort - count
