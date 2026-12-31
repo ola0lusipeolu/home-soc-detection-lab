@@ -1,8 +1,66 @@
-# Home SOC Detection Lab
+# Home SOC Detection Lab | Linux SSH Monitoring
 
-A private, hands-on security monitoring lab built to collect Linux SSH authentication events, detect repeated login failures, and investigate them in Splunk. The project demonstrates the workflow from endpoint telemetry through log ingestion, detection engineering, alert validation and analyst triage.
+**Splunk Enterprise · Raspberry Pi · Python · Docker · Tailscale**
 
-**Status:** Core lab validated on December 30–31, 2026. This is a controlled lab, not a production SOC or a claim of a real compromise.
+A hands-on detection engineering project that turns live Linux SSH authentication events into searchable telemetry, a scheduled alert and an analyst dashboard.
+
+## Executive summary
+
+**Security problem:** Repeated SSH login failures can indicate attempted password guessing, but an analyst needs context, reliable telemetry and a repeatable detection rule before escalating.
+
+**What I built:** An endpoint-to-SIEM pipeline using a Raspberry Pi, secure private networking, a Python journal forwarder and Splunk. I implemented a scheduled SPL detection and verified both the search result and automated alert using controlled authentication tests on my own equipment.
+
+**Outcome:** Two clusters of repeated authentication failures were identified. The scheduled alert fired automatically on the second cluster. The dashboard displayed six failed and three successful authentication events within the selected seven-day range.
+
+**Scope:** Core functionality validated December 30–31, 2026. This is a controlled lab with one endpoint, not production monitoring or evidence of unauthorized compromise.
+
+## Validation results
+
+| Check | Observed result |
+|---|---|
+| HEC connection | Healthy collector; test event accepted and retrieved |
+| Continuous forwarding | Successful and failed SSH events indexed automatically |
+| Detection rule | Two clusters of three failures each |
+| Scheduled alert | Medium alert fired on Dec 30 at 17:26:01 UTC |
+| Dashboard | Six failures, three successes across shared time range |
+| Scheduler troubleshooting | Three consecutive successful runs with zero dispatch lag after a delayed/skipped run |
+| Offline tests | 3/3 passing (payload, cursor checkpoint, mocked HEC outcomes) |
+
+[Incident case report](docs/incident-report.md) · [Detection query](detections/ssh_repeated_failures.spl) · [Operations guide](docs/operations.md) · [Offline tests](tests/test_forwarder.py)
+
+## Detection specification
+
+| Field | Configuration |
+|---|---|
+| Use case | Repeated SSH password authentication failures |
+| Data source | OpenSSH systemd journal, forwarded to `soc_linux` |
+| Event filter | `source=ssh-journal-live`, `sourcetype=linux:ssh:journal`, failed password events |
+| Aggregation | Host + source IP + username in fixed five-minute buckets |
+| Threshold | At least 3 failures in one bucket (lab threshold) |
+| Schedule | Every 5 minutes, with a one-minute ingestion buffer |
+| Action | Add to Triggered Alerts; Medium |
+| ATT&CK mapping | [T1110.001 — Password Guessing](https://attack.mitre.org/techniques/T1110/001/), a possible signal, not proof of an attack |
+
+The rule extracts the account and source, groups failed events and returns a result only when the threshold is met. An analyst reviews the source, account, authentication outcomes and context before deciding whether to escalate. Password spraying and successful account compromise are outside the validated rule's scope.
+
+## Engineering findings and coverage gaps
+
+| Observation | Decision / next step |
+|---|---|
+| Fixed buckets can split a burst into two below-threshold groups | Design a rolling-window rule and compare it against the original on synthetic and controlled test events |
+| Three failures can be ordinary typing mistakes | Test benign below-threshold and repeated legitimate failure cases before setting a realistic threshold |
+| HEC acceptance is not an indexer acknowledgment | Check retention/replay behavior; validate outage recovery separately |
+| Laptop sleep or scheduling contention can delay detection | Monitor scheduler health; measure late arrival and missed execution cases |
+| Only password failures on a single endpoint are validated | Expand to failure-followed-by-success and other authentication sources |
+
+## Portfolio roadmap
+
+The SSH lab is the first project in a planned series. Future projects are not represented as completed:
+
+1. **SSH detection engineering:** improve rolling-window coverage and add reproducible benign and suspicious test cases.
+2. **Authentication correlation:** validate a failure-followed-by-success signal and investigate possible account compromise.
+3. **Identity security:** use a personal test tenant or synthetic Entra ID authentication data to examine risky sign-ins, account changes and MFA evidence.
+4. **Endpoint security:** collect Windows security events and build independent, tested detection use cases.
 
 ## Architecture
 
@@ -38,21 +96,6 @@ Splunk Web is bound to localhost on port 8000. HEC is reachable through the priv
 | Docker Desktop / HAProxy | Splunk container and TCP proxy |
 | Splunk Enterprise | Event ingestion, SPL search, alerts and dashboard |
 
-## Detection and results
-
-The detection groups failed SSH password events by host, source IP, username and fixed five-minute time bucket. If three or more failures occur in one bucket it returns a result. This is an intentionally low threshold for the controlled lab; it is not a universal production rule.
-
-| Validation | Observed result |
-|---|---|
-| Manual HEC health and ingestion test | Healthy collector; authenticated event accepted and found in Splunk |
-| Continuous SSH telemetry | New successful and failed logins indexed from Raspberry Pi without manual file upload |
-| Repeated failures | Two controlled clusters, three failed logins each |
-| Scheduled alert | Medium-severity alert fired automatically on the second cluster, 17:26:01 UTC on Dec 30 |
-| Dashboard | Six failures and three successful logins in a shared seven-day range on Dec 31 |
-| Scheduler troubleshooting | Three latest runs succeeded with zero dispatch lag after an earlier delayed/skipped execution |
-
-See [incident case report](docs/incident-report.md), [operations guide](docs/operations.md) and [detection SPL](detections/ssh_repeated_failures.spl). Raw screenshots and authentication logs are not included because they contain private device/account information. The case report provides anonymized evidence, not fabricated screenshots.
-
 ## Dashboard
 
 - **Repeated SSH Authentication Failures:** grouped detections with host, source, username and count.
@@ -78,14 +121,18 @@ tests/test_forwarder.py
 
 The forwarder is the lab implementation with the collector address replaced by a placeholder. Configure your own private endpoint and credentials before deploying. See the operations guide.
 
-## Limitations and next steps
+## Reproduce the offline checks
 
-- The detection uses fixed, non-overlapping buckets. A sequence spanning a boundary may be missed. Legitimate authentication mistakes can trigger a result.
-- HEC acceptance is not indexer acknowledgment. Retry and durable cursors reduce loss risk, but journal retention and replay behavior matter; duplicates are possible after an interruption.
-- Splunk is running on a laptop. Sleep, downtime or scheduler contention can delay ingestion or alerts. A scheduled search can miss late events.
-- The test covered SSH password authentication on a single owned endpoint. It did not demonstrate production-scale detection or malicious Internet activity.
-- Future work: evaluate outage recovery, rolling-window logic, failure-followed-by-success correlation, Windows telemetry and more robust alert handling.
+From the repository root:
 
-## Security
+```bash
+python3 -m unittest discover -s tests -v
+```
 
-Never publish HEC tokens, TLS pins, real usernames, Tailscale addresses, private logs or raw screenshots. Keep the lab private and rotate previously exposed credentials before publication. Test only on systems you own or are authorized to monitor.
+These tests do not connect to the lab or run SPL. The live detection was validated in Splunk separately. A repeatable fixture-based SPL regression suite and CI are future work.
+
+## Evidence and privacy
+
+Raw screenshots and authentication logs are retained privately because they contain user and network identifiers. The case report summarizes observed counts and timings with identifiers removed. Only reviewed, redacted evidence should be added to this repository before publication.
+
+The forwarder is the lab implementation with the collector address replaced by a placeholder. Configure your own private endpoint and credentials before deploying. Never publish HEC tokens, TLS pins, private addresses, real account names, raw logs or unsanitized screenshots. Test only systems you own or have authorization to monitor.
