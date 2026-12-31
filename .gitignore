@@ -1,0 +1,21 @@
+# Local credentials, private telemetry, and environment files
+.env
+.env.*
+*.env
+headers
+pin
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.jsonl
+*.csv
+private/
+raw/
+raw-logs/
+private-evidence/
+soc-homelab-private/
+**/__pycache__/
+*.pyc
+.DS_Store

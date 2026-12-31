@@ -1,0 +1,20 @@
+[Unit]
+Description=SOC Lab SSH Journal to Splunk HEC
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/soc-hec-forwarder.py
+Restart=on-failure
+RestartSec=10
+StateDirectory=soc-hec-forwarder
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
