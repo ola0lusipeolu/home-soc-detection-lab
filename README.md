@@ -28,6 +28,28 @@ A hands-on detection engineering project that turns live Linux SSH authenticatio
 
 [Incident case report](docs/incident-report.md) · [Detection query](detections/ssh_repeated_failures.spl) · [Operations guide](docs/operations.md) · [Offline tests](tests/test_forwarder.py)
 
+## Runtime evidence (redacted)
+
+Actual captures from controlled lab validation. Opaque masks hide account information, hostnames, private network addresses and session identifiers. The underlying test results and counts remain unchanged.
+
+### Live monitoring dashboard
+
+![Splunk dashboard showing two failure clusters and six failed and three successful SSH logins](screenshots/04-soc-dashboard.png)
+
+### Scheduled alert
+
+![Splunk Triggered Alerts showing the Medium repeated SSH authentication failure alert](screenshots/02-triggered-alert.png)
+
+### Detection search result
+
+![Splunk SPL detecting three failures in the same five-minute window](screenshots/03-alert-result.png)
+
+### Live authentication event
+
+![Automatically indexed SSH authentication event showing Accepted password](screenshots/01-live-ssh-event.png)
+
+See [evidence notes](screenshots/README.md) for the context and redaction method.
+
 ## Detection specification
 
 | Field | Configuration |
@@ -133,6 +155,6 @@ These tests do not connect to the lab or run SPL. The live detection was validat
 
 ## Evidence and privacy
 
-Raw screenshots and authentication logs are retained privately because they contain user and network identifiers. The case report summarizes observed counts and timings with identifiers removed. Only reviewed, redacted evidence should be added to this repository before publication.
+Raw screenshots and authentication logs are retained privately because they contain user and network identifiers. The case report summarizes observed counts and timings with identifiers removed. The reviewed screenshots above contain permanent opaque redactions. Original images and raw logs remain private.
 
 The forwarder is the lab implementation with the collector address replaced by a placeholder. Configure your own private endpoint and credentials before deploying. Never publish HEC tokens, TLS pins, private addresses, real account names, raw logs or unsanitized screenshots. Test only systems you own or have authorization to monitor.
